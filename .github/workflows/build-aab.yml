@@ -13,24 +13,26 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Prepare web assets
         run: |
-          mkdir -p www
-          if [ -f index.html ]; then
-            cp -r . www/ 2>/dev/null || true
-          else
-            echo "index.html bulunamadi, depo icerigi:"
+          if [ ! -f index.html ]; then
+            echo "index.html bulunamadi"
             ls -la
             exit 1
           fi
+          rm -rf /tmp/web www
+          mkdir -p /tmp/web www
+          cp -a . /tmp/web/
+          rm -rf /tmp/web/.git /tmp/web/.github /tmp/web/node_modules /tmp/web/android /tmp/web/www
+          cp -a /tmp/web/. www/
 
       - name: Init Capacitor Android
         run: |
@@ -43,7 +45,8 @@ jobs:
       - name: Build AAB
         run: |
           cd android
-          ./gradlew bundleRelease || ./gradlew bundleDebug
+          chmod +x gradlew
+          ./gradlew bundleDebug --stacktrace
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
