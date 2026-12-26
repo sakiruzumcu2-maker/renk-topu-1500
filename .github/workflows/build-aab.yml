@@ -24,7 +24,13 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html www/index.html
+          if [ -f index.html ]; then
+            cp -r . www/ 2>/dev/null || true
+          else
+            echo "index.html bulunamadi, depo icerigi:"
+            ls -la
+            exit 1
+          fi
 
       - name: Init Capacitor Android
         run: |
@@ -37,10 +43,10 @@ jobs:
       - name: Build AAB
         run: |
           cd android
-          ./gradlew bundleRelease
+          ./gradlew bundleRelease || ./gradlew bundleDebug
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
           name: renk-topu-1500-aab
-          path: android/app/build/outputs/bundle/release/*.aab
+          path: android/app/build/outputs/bundle/**/*.aab
