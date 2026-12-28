@@ -55,43 +55,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          python3 - << 'EOF'
-          import os, re
-          path = "android/app/build.gradle"
-          with open(path, "r", encoding="utf-8") as f:
-              gradle = f.read()
-
-          signing = f"""
-    signingConfigs {{
-        release {{
-            storeFile file("release.keystore")
-            storePassword "{os.environ['KEYSTORE_PASSWORD']}"
-            keyAlias "{os.environ['KEY_ALIAS']}"
-            keyPassword "{os.environ['KEY_PASSWORD']}"
-        }}
-    }}
-"""
-          if "buildTypes {" in gradle:
-              gradle = gradle.replace("buildTypes {", signing + "\n    buildTypes {", 1)
-
-          if re.search(r"release\s*\{", gradle):
-              gradle = re.sub(
-                  r"(release\s*\{)",
-                  r"\1\n            signingConfig signingConfigs.release",
-                  gradle,
-                  count=1,
-              )
-          else:
-              gradle = re.sub(
-                  r"(buildTypes\s*\{)",
-                  r"\1\n        release {\n            signingConfig signingConfigs.release\n            minifyEnabled false\n            shrinkResources false\n        }",
-                  gradle,
-                  count=1,
-              )
-
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(gradle)
-          EOF
+          python3 -c 'import os, re; p="android/app/build.gradle"; g=open(p,encoding="utf-8").read(); s="\n    signingConfigs {\n        release {\n            storeFile file(\"release.keystore\")\n            storePassword \""+os.environ["KEYSTORE_PASSWORD"]+"\"\n            keyAlias \""+os.environ["KEY_ALIAS"]+"\"\n            keyPassword \""+os.environ["KEY_PASSWORD"]+"\"\n        }\n    }\n"; g=g.replace("buildTypes {", s+"\n    buildTypes {", 1) if "buildTypes {" in g else g; g=re.sub(r"(release\s*\{)", r"\1\n            signingConfig signingConfigs.release", g, count=1) if re.search(r"release\s*\{", g) else re.sub(r"(buildTypes\s*\{)", r"\1\n        release {\n            signingConfig signingConfigs.release\n            minifyEnabled false\n            shrinkResources false\n        }", g, count=1); open(p,"w",encoding="utf-8").write(g)'
 
       - name: Build Release AAB
         run: |
