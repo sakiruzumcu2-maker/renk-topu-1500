@@ -55,46 +55,43 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const path = "android/app/build.gradle";
-            let gradle = fs.readFileSync(path, "utf8");
+          python3 - << 'EOF'
+          import os, re
+          path = "android/app/build.gradle"
+          with open(path, "r", encoding="utf-8") as f:
+              gradle = f.read()
 
-            const signingBlock = `
-    signingConfigs {
-        release {
+          signing = f"""
+    signingConfigs {{
+        release {{
             storeFile file("release.keystore")
-            storePassword "${process.env.KEYSTORE_PASSWORD}"
-            keyAlias "${process.env.KEY_ALIAS}"
-            keyPassword "${process.env.KEY_PASSWORD}"
-        }
-    }
-`;
+            storePassword "{os.environ['KEYSTORE_PASSWORD']}"
+            keyAlias "{os.environ['KEY_ALIAS']}"
+            keyPassword "{os.environ['KEY_PASSWORD']}"
+        }}
+    }}
+"""
+          if "buildTypes {" in gradle:
+              gradle = gradle.replace("buildTypes {", signing + "\n    buildTypes {", 1)
 
-            if (gradle.includes("buildTypes {")) {
-              gradle = gradle.replace(
-                "buildTypes {",
-                `${signingBlock}\n    buildTypes {`
-              );
-            }
+          if re.search(r"release\s*\{", gradle):
+              gradle = re.sub(
+                  r"(release\s*\{)",
+                  r"\1\n            signingConfig signingConfigs.release",
+                  gradle,
+                  count=1,
+              )
+          else:
+              gradle = re.sub(
+                  r"(buildTypes\s*\{)",
+                  r"\1\n        release {\n            signingConfig signingConfigs.release\n            minifyEnabled false\n            shrinkResources false\n        }",
+                  gradle,
+                  count=1,
+              )
 
-            if (gradle.includes("release {")) {
-              gradle = gradle.replace(
-                /release\s*\{([\s\S]*?)\}/,
-                (match, inner) => {
-                  if (inner.includes("signingConfig")) return match;
-                  return `release {\n${inner}\n            signingConfig signingConfigs.release\n        }`;
-                }
-              );
-            } else {
-              gradle = gradle.replace(
-                /buildTypes\s*\{/,
-                `buildTypes {\n        release {\n            signingConfig signingConfigs.release\n            minifyEnabled false\n            shrinkResources false\n        }`
-              );
-            }
-
-            fs.writeFileSync(path, gradle, "utf8");
-          '
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(gradle)
+          EOF
 
       - name: Build Release AAB
         run: |
