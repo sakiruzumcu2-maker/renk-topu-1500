@@ -54,24 +54,7 @@ jobs:
           mkdir -p android/app
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release-key.jks
 
-      - name: Configure signing
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          node -e '
-            const fs = require("fs");
-            const p = "android/app/build.gradle";
-            let g = fs.readFileSync(p, "utf8");
-            const k = fs.existsSync("android/app/release-key.jks") ? "release-key.jks" : "release.keystore";
-            const block = `\n    signingConfigs {\n        release {\n            storeFile file("${k}")\n            storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""\n            keyAlias System.getenv("KEY_ALIAS") ?: ""\n            keyPassword System.getenv("KEY_PASSWORD") ?: ""\n        }\n    }`;
-            if (!g.includes("signingConfigs {")) g = g.replace(/buildTypes\s*\{/, block + "\n\n    buildTypes {");
-            g = g.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{)([\s\S]*?)(\n\s*\})/, (m, s, b, e) => `${s}\n                signingConfig signingConfigs.release${b.replace(/signingConfig\s+[^\n]+/g, "")}${e}`);
-            fs.writeFileSync(p, g);
-          '
-
-      - name: Build Android AAB
+      - name: Sign & Build Android AAB
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -80,6 +63,13 @@ jobs:
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon bundleRelease
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore app/release-key.jks \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            "$AAB" "$KEY_ALIAS"
+          jarsigner -verify -verbose -certs "$AAB"
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
