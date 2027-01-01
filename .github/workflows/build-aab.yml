@@ -43,16 +43,19 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Decode release keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      - name: Generate fresh keystore
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "KEYSTORE_BASE64 bos"
-            exit 1
-          fi
           mkdir -p android/app
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release-key.jks
+          keytool -genkeypair -v -keystore android/app/release-key.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias renk-topu-key \
+            -storepass "RenkTopu1500!" -keypass "RenkTopu1500!" \
+            -dname "CN=Sakir Uzumcu, OU=Mobile, O=RenkTopu, L=Tokat, S=Tokat, C=TR"
+          base64 -w 0 android/app/release-key.jks > keystore_b64.txt
+          echo "=== KOPYALA ==="
+          cat keystore_b64.txt
+          echo ""
+          echo "=== BITTI ==="
 
       - name: Sign & Build Android AAB
         env:
