@@ -43,7 +43,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Generate fresh keystore
+      - name: Generate & Sign AAB
         run: |
           mkdir -p android/app
           keytool -genkeypair -v -keystore android/app/release-key.jks \
@@ -51,28 +51,16 @@ jobs:
             -alias renk-topu-key \
             -storepass "RenkTopu1500!" -keypass "RenkTopu1500!" \
             -dname "CN=Sakir Uzumcu, OU=Mobile, O=RenkTopu, L=Tokat, S=Tokat, C=TR"
-          base64 -w 0 android/app/release-key.jks > keystore_b64.txt
-          echo "=== KOPYALA ==="
-          cat keystore_b64.txt
-          echo ""
-          echo "=== BITTI ==="
-
-      - name: Sign & Build Android AAB
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
           cd android
           chmod +x gradlew
           ./gradlew --no-daemon bundleRelease
           AAB="app/build/outputs/bundle/release/app-release.aab"
           jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore app/release-key.jks \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            "$AAB" "$KEY_ALIAS"
+            -storepass "RenkTopu1500!" -keypass "RenkTopu1500!" \
+            "$AAB" renk-topu-key
           jarsigner -verify -verbose -certs "$AAB"
+
 
       - name: Upload AAB
         uses: actions/upload-artifact@v4
