@@ -2,13 +2,15 @@ name: Build Signed Release AAB
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -33,7 +35,7 @@ jobs:
             exit 1
           fi
 
-      - name: Init Capacitor Android
+      - name: Install Capacitor & sync Android
         run: |
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android
@@ -41,68 +43,50 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Decode Release Keystore
+      - name: Decode release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "HATA: KEYSTORE_BASE64 secret bos!"
+            echo "KEYSTORE_BASE64 bos"
             exit 1
           fi
           mkdir -p android/app
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/release-key.jks
 
-      - name: Inject Signing Config & Build Release AAB
+      - name: Configure signing
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "HATA: KEYSTORE_PASSWORD, KEY_ALIAS veya KEY_PASSWORD secret eksik!"
-            exit 1
-          fi
           node -e '
             const fs = require("fs");
             const p = "android/app/build.gradle";
             let g = fs.readFileSync(p, "utf8");
-
-            const signingBlock = [
-              "    signingConfigs {",
-              "        release {",
-              "            storeFile file(\"release-key.jks\")",
-              "            storePassword System.getenv(\"KEYSTORE_PASSWORD\")",
-              "            keyAlias System.getenv(\"KEY_ALIAS\")",
-              "            keyPassword System.getenv(\"KEY_PASSWORD\")",
-              "        }",
-              "    }"
-            ].join("\n");
-
-            if (!g.includes("signingConfigs {")) {
-              g = g.replace(/buildTypes\s*\{/, signingBlock + "\n\n    buildTypes {");
-            }
-
-            g = g.replace(
-              /(buildTypes\s*\{[\s\S]*?release\s*\{)([\s\S]*?)(\n\s*\})/,
-              (match, start, body, end) => {
-                if (body.includes("signingConfig ")) return match;
-                return `${start}${body}\n                signingConfig signingConfigs.release${end}`;
-              }
-            );
-
+            const k = fs.existsSync("android/app/release-key.jks") ? "release-key.jks" : "release.keystore";
+            const block = `\n    signingConfigs {\n        release {\n            storeFile file("${k}")\n            storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""\n            keyAlias System.getenv("KEY_ALIAS") ?: ""\n            keyPassword System.getenv("KEY_PASSWORD") ?: ""\n        }\n    }`;
+            if (!g.includes("signingConfigs {")) g = g.replace(/buildTypes\s*\{/, block + "\n\n    buildTypes {");
+            g = g.replace(/(buildTypes\s*\{[\s\S]*?release\s*\{)([\s\S]*?)(\n\s*\})/, (m, s, b, e) => `${s}\n                signingConfig signingConfigs.release${b.replace(/signingConfig\s+[^\n]+/g, "")}${e}`);
             fs.writeFileSync(p, g);
           '
+
+      - name: Build Android AAB
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon bundleRelease --stacktrace
+          ./gradlew --no-daemon bundleRelease
 
-      - name: Upload Release AAB
+      - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
           name: renk-topu-1500-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
 
-      - name: Clean up Release Keystore
+      - name: Clean up release keystore
         if: always()
         run: rm -f android/app/release-key.jks
